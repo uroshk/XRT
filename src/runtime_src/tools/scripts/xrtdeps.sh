@@ -319,6 +319,74 @@ fd_package_list()
 }
 
 
+rosa_package_list()
+{
+    ROSA_LIST=(\
+     lib64boost-devel \
+     lib64boost-static-devel \
+     cmake \
+     cppcheck \
+     curl \
+     dkms \
+     dmidecode \
+     elfutils \
+     lib64elfutils-devel \
+     gcc \
+     gcc-c++ \
+     gdb \
+     git \
+     glibc-static-devel \
+     gnuplot \
+     lib64gnutls-devel \
+     lib64gtest-devel \
+     lib64json-glib-devel \
+     lib64curl-devel \
+     lib64drm-devel \
+     lib64ffi-devel \
+     libjpeg-turbo \
+     lib64jpeg-devel \
+     lib64png-devel \
+     lib64stdc++-static-devel \
+     lib64tiff-devel \
+     lib64udev-devel \
+     lib64uuid-devel \
+     lib64yaml-devel \
+     lm_sensors \
+     make \
+     lib64ncurses-devel \
+     ocl-icd \
+     ocl-icd-devel \
+     opencl-headers \
+     lib64opencv-devel \
+     lib64openssl-devel \
+     pciutils \
+     perl \
+     pkgconf \
+     protobuf-compiler \
+     lib64protobuf-devel \
+     python3 \
+     python3-devel \
+     python3-pip \
+     python3-sphinx \
+     lsb-release \
+     lib64rapidjson-devel \
+     rpm-build \
+     strace \
+     lib64systemd-devel \
+     systemtap-sdt-devel \
+     unzip \
+     lib64z-devel \
+    )
+
+    if [ $docker == 0 ]; then
+        ROSA_LIST+=(\
+          "$(rpm -qf --qf '%{NAME}-devel-%{VERSION}-%{RELEASE}.%{ARCH}\n' /boot/vmlinuz-$(uname -r))" \
+          kernel-headers \
+        )
+    fi
+}
+
+
 suse_package_list()
 {
    SUSE_LIST=(\
@@ -488,6 +556,8 @@ update_package_list()
         rh_package_list
     elif [ $FLAVOR == "fedora" ]; then
         fd_package_list
+    elif [ $FLAVOR == "rosa" ]; then
+        rosa_package_list
     elif [ $FLAVOR == "sles" ]; then
         suse_package_list
     elif [ $FLAVOR == "mariner" ]; then
@@ -529,6 +599,14 @@ validate()
 
     if [ $FLAVOR == "mariner" ]; then
         rpm -q "${MN_LIST[@]}"
+        if [ $? == 0 ] ; then
+            # Validate we have OpenCL 2.X headers installed
+            rpm -q -i opencl-headers | grep '^Version' | grep ': 2\.'
+        fi
+    fi
+
+    if [ $FLAVOR == "rosa" ]; then
+        rpm -q "${ROSA_LIST[@]}"
         if [ $? == 0 ] ; then
             # Validate we have OpenCL 2.X headers installed
             rpm -q -i opencl-headers | grep '^Version' | grep ': 2\.'
@@ -750,7 +828,7 @@ install_pybind11()
     echo "Installing pybind11..."
     if [ $FLAVOR == "mariner" ]; then
         sudo dnf install -y pybind11-devel python3-pybind11
-    elif [ $FLAVOR == "fedora" ]; then
+    elif [ $FLAVOR == "fedora" ] || [ $FLAVOR == "rosa" ]; then
         dnf install -y pybind11-devel python3-pybind11
     elif [ $FLAVOR == "ubuntu" ] && [ $MAJOR -ge 23 ]; then
         apt-get install -y pybind11-dev
@@ -799,6 +877,18 @@ install_hip()
         elif [ $MAJOR -ge 38 ]; then
             # From version 38 onwards, a version of HIP devel tools is bundled--
             # https://packages.fedoraproject.org/pkgs/rocclr/rocm-hip-devel/
+            dnf install -y $HIP_PKG
+        else
+            echo "Manual installation of HIP is required, please follow instructions on ROCm website--"
+            echo "https://rocm.docs.amd.com/projects/install-on-linux/en/latest/tutorial/install-overview.html"
+        fi
+    elif [ $FLAVOR == "rosa" ]; then
+        HIP_PKG=rocm-hip-devel
+        rpm -q $HIP_PKG
+        if [ $? == 0 ]; then
+            echo "$HIP_PKG already installed..."
+            rpm -q -l $HIP_PKG | grep hip/hip_runtime_api.h
+        elif [ $MAJOR -ge 13 ]; then
             dnf install -y $HIP_PKG
         else
             echo "Manual installation of HIP is required, please follow instructions on ROCm website--"
@@ -870,6 +960,11 @@ install()
     if [ $FLAVOR == "fedora" ]; then
         echo "Installing Fedora packages..."
         yum install -y "${FD_LIST[@]}"
+    fi
+
+    if [ $FLAVOR == "rosa" ]; then
+        echo "Installing Rosa packages..."
+        dnf install -y "${ROSA_LIST[@]}"
     fi
 
     if [ $FLAVOR == "sles" ] ; then
