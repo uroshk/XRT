@@ -172,7 +172,7 @@ if (${LINUX_FLAVOR} MATCHES "^(ubuntu|debian|linuxmint)")
     SET(CPACK_DEBIAN_PACKAGE_DEPENDS ${CPACK_DEBIAN_XRT_PACKAGE_DEPENDS})
   endif()
 
-elseif (${LINUX_FLAVOR} MATCHES "^(rhel|centos|amzn|fedora|sles|mariner|almalinux|rocky)")
+elseif (${LINUX_FLAVOR} MATCHES "^(rhel|centos|amzn|fedora|sles|mariner|almalinux|rocky|rosa)")
   execute_process(
     COMMAND uname -m
     OUTPUT_VARIABLE CPACK_ARCH
@@ -184,8 +184,18 @@ elseif (${LINUX_FLAVOR} MATCHES "^(rhel|centos|amzn|fedora|sles|mariner|almalinu
     set(CPACK_RPM_PACKAGE_ARCHITECTURE "mips64el")
   endif()
 
-  SET(CPACK_GENERATOR "RPM;TGZ")
-  SET(PACKAGE_KIND "RPM")
+  # Conditionally select RPM generator if rpmbuild is available,
+  # otherwise fall back to TGZ only.
+  find_program(RPM_BUILD_EXECUTABLE rpmbuild)
+  if (RPM_BUILD_EXECUTABLE)
+    SET(CPACK_GENERATOR "RPM;TGZ")
+    SET(PACKAGE_KIND "RPM")
+    message("-- rpmbuild found: enabling RPM package generation for ${LINUX_FLAVOR}")
+  else()
+    SET(CPACK_GENERATOR "TGZ")
+    SET(PACKAGE_KIND "TGZ")
+    message(WARNING "rpmbuild not found: falling back to TGZ package generation for ${LINUX_FLAVOR}")
+  endif()
   # Modify the package name for the xrt runtime and development component
   # Syntax is set(CPACK_<GENERATOR>_<COMPONENT>_PACKAGE_NAME "<name">)
   set(CPACK_RPM_XRT_PACKAGE_NAME "xrt")
